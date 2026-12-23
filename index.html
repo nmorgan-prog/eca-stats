@@ -112,13 +112,18 @@ input{height:52px;border:2px solid var(--line);border-radius:10px;background:var
 .st .b.go{background:var(--eca)}
 .hd .thm{margin-left:auto;height:48px;color:#fff;background:#ffffff26;font-size:21px}
 .dark .fl i{background:#3a3545}.dark .fl i.on{background:#d8d2e4}.dark .pl.trouble .fl i.on{background:var(--bad)}.dark .b,.dark .qtr{background:#2b2635}.dark .b.go{background:var(--eca)}.dark .pl.sel .fl i{background:#8a68cf}.dark .pl.sel .fl i.on{background:#fff}.dark .hd{background:#3c2470}
+sup{font-size:17px;font-weight:800;color:var(--bad);margin-right:3px;line-height:0}
 </style></head><body><div id="app"></div><div class="turn">Turn the iPad sideways</div>
 <script>
 // The play log is the only source of truth. Every number is recomputed from it, so undo and edits are always safe.
 const PTS={'2m':2,'3m':3,'fm':1,'o2m':2,'o3m':3,'ofm':1};
 const isOpp=t=>t[0]==='o'&&t!=='or';
-const blank=()=>({pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,or:0,dr:0,ast:0,stl:0,blk:0,to:0,pf:0});
-function tally(b,t){
+const blank=()=>({pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,or:0,dr:0,ast:0,stl:0,blk:0,to:0,pf:0,tech:0,flag:0});
+// Technicals and flagrants are ordinary fouls (pf) with a kind, so they count toward five and toward the bonus.
+// Five fouls, two technicals or one flagrant and the player is done.
+const done=b=>b.flag||b.tech>1?'Ejected':b.pf>=5?'Fouled out':'';
+function tally(b,t,kind){
+  if(kind)b[kind]++;
   switch(t){
     case'2m':b.pts+=2;b.fgm++;b.fga++;break; case'2x':b.fga++;break;
     case'3m':b.pts+=3;b.fgm++;b.fga++;b.tpm++;b.tpa++;break; case'3x':b.fga++;b.tpa++;break;
@@ -127,7 +132,7 @@ function tally(b,t){
   }
 }
 function replay(evs,set){
-  const S={us:0,them:0,q:1,over:false,five:[],box:{},team:blank(),opp:blank(),qs:[[0,0]],tf:[0,0],runs:[],stops:0,kills:0,killAt:[],played:new Set(),
+  const S={us:0,them:0,q:1,over:false,five:[],box:{},team:blank(),opp:blank(),none:blank(),qs:[[0,0]],tf:[0,0],runs:[],stops:0,kills:0,killAt:[],played:new Set(),
     seg:{us:0,them:0,kills:0,box:{},opp:blank(),team:blank()}};
   let pending=false,taint=false;
   const seg0=()=>({us:0,them:0,kills:0,box:{},opp:blank(),team:blank()});
@@ -138,8 +143,8 @@ function replay(evs,set){
     if(t==='tmo'){S.seg=seg0();return}
     if(t==='endq'){pending=taint=false;S.tf=[0,0];if(e.final){S.over=true}else{S.q++;S.qs.push([0,0])}S.seg=seg0();return}
     const o=isOpp(t),k=o?t.slice(1):t;
-    tally(o?S.opp:S.team,k);tally(o?S.seg.opp:S.seg.team,k);
-    if(!o&&e.p){tally(S.box[e.p]=S.box[e.p]||blank(),k);tally(S.seg.box[e.p]=S.seg.box[e.p]||blank(),k)}
+    tally(o?S.opp:S.team,k,e.k);tally(o?S.seg.opp:S.seg.team,k,e.k);if(!o&&!e.p)tally(S.none,k,e.k);
+    if(!o&&e.p){tally(S.box[e.p]=S.box[e.p]||blank(),k,e.k);tally(S.seg.box[e.p]=S.seg.box[e.p]||blank(),k,e.k)}
     if(k==='pf')S.tf[o?1:0]++;
     const p=PTS[t]||0;
     if(p){
@@ -178,7 +183,7 @@ function flags(S,set,done,name){
   if(S.team.fta>=6&&p<T.ft)out.push({r:1+(T.ft-p)/50,h:`${S.team.ftm} of ${S.team.fta} at the line`,n:`That is ${p}%. Your target is ${T.ft}%.`});
   return out.sort((a,b)=>b.r-a.r).slice(0,3);
 }
-if(typeof module!=='undefined')module.exports={replay,bigRuns,flags,troubleAt,blank};
+if(typeof module!=='undefined')module.exports={replay,bigRuns,flags,troubleAt,blank,done};
 
 const KEY='eca.stats.v1';
 const DEF={
@@ -201,17 +206,21 @@ const st=()=>replay(G().ev,G().set||D.set);
 const qn=q=>q<=4?'Q'+q:q===5?'OT':(q-4)+'OT';
 const app=document.getElementById('app');
 const NAMES={'2m':'made 2','2x':'missed 2','3m':'made 3','3x':'missed 3','fm':'made free throw','fx':'missed free throw','or':'offensive rebound','dr':'defensive rebound','ast':'assist','stl':'steal','blk':'block','to':'turnover','pf':'foul'};
+const what=e=>e.k?{tech:'technical foul',flag:'flagrant foul'}[e.k]:NAMES[isOpp(e.t)?e.t.slice(1):e.t];
+const who=e=>e.p?nm(e.p):e.k?'Bench':'Team';
+const fouls=b=>b.pf+(b.pf===1?' foul':' fouls')+(b.tech?', 1 tech':'');
+const mark=b=>[b.tech?(b.tech>1?b.tech:'')+'T':'',b.flag?'F':''].filter(Boolean).map(x=>`<sup>${x}</sup>`).join('');
 function say(e){
   if(e.t==='sub')return e.first?'Starters: '+e.five.map(nm).join(', '):'Sub: '+e.in.map(nm).join(', ')+' in for '+e.out.map(nm).join(', ');
   if(e.t==='tmo')return'Timeout';if(e.t==='endq')return e.final?'Final':'End of quarter';
-  const o=isOpp(e.t);return(o?G().opp:e.p?nm(e.p):'Team')+' '+NAMES[o?e.t.slice(1):e.t];
+  const o=isOpp(e.t);return(o?G().opp:who(e))+' '+what(e);
 }
 function log(list){const g=(D.game.ev.at(-1)?.g||0)+1;list.forEach(e=>D.game.ev.push({...e,g,ts:Date.now()}));save()}
 function plCard(id,S,o={}){
-  const b=S.box[id]||blank(),p=P(id),tr=b.pf>=troubleAt(S.q);
+  const b=S.box[id]||blank(),p=P(id),tr=b.pf>=troubleAt(S.q)||b.tech||b.flag;
   return`<button class="pl ${tr?'trouble':''} ${o.sel?'sel':''}" data-a="${o.a||'pl'}" data-v="${id}" ${o.dis?'disabled':''} aria-label="${esc(p.name)}, number ${esc(p.n)}, ${b.pts} points, ${b.pf} fouls">
   <span class="num">${esc(p.n)}</span><span><span class="nm">${esc(p.name)}</span><br><span class="pt">${o.note??b.pts+' pts'}</span></span>
-  ${o.small?'':`<span><span class="fl">${[1,2,3,4,5].map(i=>`<i class="${b.pf>=i?'on':''}"></i>`).join('')}</span><span class="ft">${b.pf>=5?'Fouled out':b.pf===1?'1 foul':b.pf+' fouls'}</span></span>`}</button>`;
+  ${o.small?'':`<span><span class="fl">${[1,2,3,4,5].map(i=>`<i class="${b.pf>=i?'on':''}"></i>`).join('')}</span><span class="ft">${done(b)||fouls(b)}</span></span>`}</button>`;
 }
 function runsHtml(S){
   const opp=esc(G().opp),rs=bigRuns(S,G().set.run),cur=S.runs.at(-1);
@@ -221,13 +230,13 @@ function runsHtml(S){
 const k=(t,l,c='',dis)=>`<button class="k ${c}" data-a="act" data-v="${t}" ${dis?'disabled':''}>${l}</button>`;
 function live(){
   const g=D.game,S=st(),a=ui.ask,no=!ui.sel||!!a,opp=esc(g.opp);
-  const need=S.five.filter(p=>(S.box[p]||blank()).pf>=5);
+  const need=S.five.filter(p=>done(S.box[p]||blank()));
   const hit=S.kills>ui.killed;ui.killed=S.kills;
   let mid;
   if(a)mid=`<div class="ask" role="group"><div class="did">${esc(a.did)}</div><h2>${a.q}</h2><p>${a.hint}</p>${a.opts.map(([v,l,c])=>`<button class="k ${c||''}" data-a="ans" data-v="${v}">${l}</button>`).join('')}</div>`;
   else mid=`<h2>${ui.sel?`${esc(P(ui.sel).n)} ${esc(nm(ui.sel))}`:'<small>Tap a player, then the play</small>'}</h2><div class="keys usk">
     ${k('2m','2 made','m',no)}${k('2x','2 missed','x',no)}${k('3m','3 made','m',no)}${k('3x','3 missed','x',no)}${k('fm','FT made','m',no)}${k('fx','FT missed','x',no)}
-    ${k('or','Off reb','t',no)}${k('dr','Def reb','t',no)}${k('stl','Steal','t',no)}${k('blk','Block','t',no)}${k('to','Turnover','t',no)}${k('pf','Foul','t',no)}</div>`;
+    ${k('or','Off reb','t',no)}${k('dr','Def reb','t',no)}${k('stl','Steal','t',no)}${k('blk','Block','t',no)}${k('to','Turnover','t',no)}${ui.sel?k('pf','Foul','t',no):k('bt','Bench tech','t')}</div>`;
   const od=!!a;
   return`<div class="live"><div class="top">
    <div class="score"><div class="side us"><b>${S.us}</b><span>ECA</span></div><div class="side"><b>${S.them}</b><span>${opp}</span></div>
@@ -240,8 +249,8 @@ function live(){
    <div class="pad them"><h2>${opp}</h2><div class="keys themk">
    ${k('o2m','2 made','m',od)}${k('o2x','2 miss','x',od)}${k('o3m','3 made','m',od)}${k('o3x','3 miss','x',od)}${k('ofm','FT made','m',od)}${k('ofx','FT miss','x',od)}${k('oto','Turnover','w',od)}${k('opf','Foul','w',od)}</div></div></div>
   <div class="bot"><button class="b" data-a="undo" ${g.ev.length<2&&!a?'disabled':''}>Undo</button>
-   <button class="last" data-a="go" data-v="plays">${saveBad?'Storage is full. Export old games in Settings.':g.ev.length>1?'Last: '+esc(say(g.ev.at(-1))):''}</button><button class="b" data-a="go" data-v="plays">Play by play</button>
-   <button class="b ${need.length?'go':''}" data-a="go" data-v="sub">${need.length?esc(nm(need[0]))+' fouled out: sub':'Sub'}</button><button class="b" data-a="tmo">Timeout</button><button class="b go" data-a="endq">End ${qn(S.q)}</button></div></div>`;
+   <button class="last" data-a="go" data-v="plays">${saveBad?'Storage is full. Export old games in Settings.':g.ev.length>1?'Last: '+esc(say(g.ev.at(-1))):''}</button><button class="b" data-a="go" data-v="box">Box score</button><button class="b" data-a="go" data-v="plays">Play by play</button>
+   <button class="b ${need.length?'go':''}" data-a="go" data-v="sub">${need.length?esc(nm(need[0]))+(done(S.box[need[0]])==='Ejected'?' ejected: sub':' fouled out: sub'):'Sub'}</button><button class="b" data-a="tmo">Timeout</button><button class="b go" data-a="endq">End ${qn(S.q)}</button></div></div>`;
 }
 // Follow-up questions. The five player cards on the left are the answer buttons.
 const ASK={
@@ -249,9 +258,10 @@ const ASK={
   reb:(ft)=>({kind:'reb',who:true,q:'Who got the rebound?',hint:'Tap our player on the left, or:',opts:[...(ft?[['none','More free throws coming']]:[]),['odr',`${esc(D.game.opp)} rebound`,'opp'],['or','Out of bounds, our ball']]}),
   oreb:(ft)=>({kind:'oreb',who:true,q:'Who got the rebound?',hint:'Tap our player on the left, or:',opts:[...(ft?[['none','More free throws coming']]:[]),['oor',`${esc(D.game.opp)} kept it`,'opp'],['dr','Out of bounds, our ball']]}),
   stl:()=>({kind:'stl',who:true,q:'Who had the steal?',hint:'Tap the player on the left.',opts:[['none','No steal']]}),
-  off:(o)=>({kind:o?'ooff':'off',who:false,q:'What kind of foul?',hint:'An offensive foul also adds the turnover.',opts:[['none','Regular foul'],['off','Offensive foul']]})};
+  off:(o)=>({kind:o?'ooff':'off',who:false,q:'What kind of foul?',hint:'An offensive foul also adds the turnover. A flagrant is an ejection.',opts:[['none','Regular foul'],['off','Offensive foul'],['tech','Technical'],['flag','Flagrant']]})};
 function act(t){
   const p=ui.sel;let ask=null,keep=false;
+  if(t==='bt'){log([{t:'pf',p:null,k:'tech'}]);return}
   if(t==='stl')log([{t:'oto'},{t:'stl',p}]);
   else if(t==='blk'){log([{t:'o2x'},{t:'blk',p}]);ask=ASK.oreb()}
   else{
@@ -273,6 +283,7 @@ function answer(v,p){
   const a=ui.ask;ui.ask=null;
   if(p){ui.sel=null;join({t:{ast:'ast',reb:'or',oreb:'dr',stl:'stl'}[a.kind],p})}
   else if(v==='off')join(a.kind==='off'?{t:'to',p:a.p}:{t:'oto'});
+  else if(v==='tech'||v==='flag'){D.game.ev.at(-1).k=v;save()}
   else if(v!=='none'){ui.sel=null;join({t:v})}
 }
 function line(b){return`${b.fgm}/${b.fga} FG`+(b.tpa?`, ${b.tpm}/${b.tpa} 3s`:'')+(b.fta?`, ${b.ftm}/${b.fta} FT`:'')}
@@ -281,8 +292,8 @@ function scoring(S){
   return a.length?a.map(([p,b])=>{const n=(S.seg.box[p]||blank()).pts;return`<div class="row us"><b>${b.pts}</b><span>${esc(nm(p))}</span><span class="e">${line(b)}${n?`, +${n} this stretch`:''}</span></div>`}).join(''):'<p class="none">No points yet.</p>';
 }
 function trouble(S,q){
-  const a=Object.entries(S.box).filter(([,b])=>b.pf>=troubleAt(q)).sort((x,y)=>y[1].pf-x[1].pf);
-  return a.length?a.map(([p,b])=>`<div class="row bad"><b>${b.pf}</b><span>${esc(nm(p))}</span><span class="e">${b.pf>=5?'Fouled out':S.five.includes(p)?'On the floor':'On the bench'}</span></div>`).join(''):'<p class="none">Nobody in foul trouble.</p>';
+  const a=Object.entries(S.box).filter(([,b])=>b.pf>=troubleAt(q)||b.tech||b.flag).sort((x,y)=>y[1].pf-x[1].pf);
+  return a.length?a.map(([p,b])=>`<div class="row bad"><b>${b.pf}</b><span>${esc(nm(p))}</span><span class="e">${done(b)||(b.tech?'1 technical, '+(S.five.includes(p)?'on the floor':'on the bench'):S.five.includes(p)?'On the floor':'On the bench')}</span></div>`).join(''):'<p class="none">Nobody in foul trouble.</p>';
 }
 function runRows(S){const a=bigRuns(S,G().set.run);return a.length?a.map(r=>`<div class="row ${r.o?'':'us'}"><b>${r.pts}-0</b><span>${r.o?esc(G().opp):'ECA'}</span><span class="e">${r.live?'Still going':`${qn(r.q)}, made it ${r.at[0]}-${r.at[1]}`}</span></div>`).join(''):`<p class="none">No runs of ${G().set.run} or more yet.</p>`}
 const flagRows=f=>f.length?f.map(x=>`<div class="flag"><b>${esc(x.h)}</b><span>${esc(x.n)}</span></div>`).join(''):'<p class="none">Inside every limit you set.</p>';
@@ -290,9 +301,10 @@ function boxHtml(S){
   const c=b=>`<td class="p">${b.pts}</td><td>${b.fgm}-${b.fga}</td><td>${b.tpm}-${b.tpa}</td><td>${b.ftm}-${b.fta}</td><td>${b.or}</td><td>${b.dr}</td><td>${b.or+b.dr}</td>`;
   const ids=men().map(p=>p.id).filter(id=>S.played.has(id)||S.box[id]);
   return`<table><thead><tr><th>Player</th>${['Pts','FG','3PT','FT','OR','DR','Reb','Ast','Stl','Blk','TO','PF'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>
-  ${ids.map(id=>{const b=S.box[id]||blank();return`<tr><td><span class="no">${esc(P(id).n)}</span>${esc(nm(id))}</td>${c(b)}<td>${b.ast}</td><td>${b.stl}</td><td>${b.blk}</td><td>${b.to}</td><td class="${b.pf>=troubleAt(S.q)?'hot':''}">${b.pf}</td></tr>`}).join('')}
-  <tr class="tot"><td>ECA</td>${c(S.team)}<td>${S.team.ast}</td><td>${S.team.stl}</td><td>${S.team.blk}</td><td>${S.team.to}</td><td>${S.team.pf}</td></tr>
-  <tr class="op"><td>${esc(G().opp)}</td>${c(S.opp)}<td></td><td></td><td></td><td>${S.opp.to}</td><td>${S.opp.pf}</td></tr></tbody></table>
+  ${ids.map(id=>{const b=S.box[id]||blank();return`<tr><td><span class="no">${esc(P(id).n)}</span>${esc(nm(id))}</td>${c(b)}<td>${b.ast}</td><td>${b.stl}</td><td>${b.blk}</td><td>${b.to}</td><td class="${b.pf>=troubleAt(S.q)||done(b)?'hot':''}">${mark(b)}${b.pf}</td></tr>`}).join('')}
+  ${S.none.or+S.none.dr+S.none.pf?`<tr><td><span class="no"></span>Team, bench</td>${c(S.none)}<td></td><td></td><td></td><td></td><td>${mark(S.none)}${S.none.pf}</td></tr>`:''}
+  <tr class="tot"><td>ECA</td>${c(S.team)}<td>${S.team.ast}</td><td>${S.team.stl}</td><td>${S.team.blk}</td><td>${S.team.to}</td><td>${mark(S.team)}${S.team.pf}</td></tr>
+  <tr class="op"><td>${esc(G().opp)}</td>${c(S.opp)}<td></td><td></td><td></td><td>${S.opp.to}</td><td>${mark(S.opp)}${S.opp.pf}</td></tr></tbody></table>${S.team.tech+S.team.flag+S.opp.tech+S.opp.flag?'<p class="none" style="margin-top:10px">T is a technical, F is a flagrant. Both are included in PF.</p>':''}
   <table class="qs"><thead><tr><th></th>${S.qs.map((_,i)=>`<th>${qn(i+1)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${[0,1].map(i=>`<tr><td>${i?esc(G().opp):'ECA'}</td>${S.qs.map(q=>`<td>${q[i]}</td>`).join('')}<td class="p">${i?S.them:S.us}</td></tr>`).join('')}</tbody></table>`;
 }
 const thm=()=>`<button class="b thm" data-a="theme">${D.dark?'Light mode':'Dark mode'}</button>`;
@@ -312,9 +324,9 @@ function summary(){
      <div class="row us"><b>${g.team.to}</b><span>${g.team.to===1?'turnover':'turnovers'}</span><span class="e">They have ${g.opp.to}</span></div></div>
    <div>${tmo?'':`<h3>Think about</h3>${flagRows(fl)}<div style="height:14px"></div>`}<h3>Foul trouble</h3>${trouble(S,q)}</div>
    <div><h3>Last runs</h3>${runRows(S)}</div><div><h3>Leading scorers</h3>${scoring(S)}</div></div>
-   <div class="ftb"><button class="b" data-a="undo">${tmo?'Cancel timeout':'Go back to '+qn(q)}</button><span class="sp"></span><button class="b" data-a="go" data-v="plays">Play by play</button><button class="b" data-a="go" data-v="sub">Sub</button><button class="b go" data-a="resume">${tmo?'Back to game':'Start '+qn(q+1)}</button></div></div>`;
+   <div class="ftb"><button class="b" data-a="undo">${tmo?'Cancel timeout':'Go back to '+qn(q)}</button><span class="sp"></span><button class="b" data-a="go" data-v="box">Box score</button><button class="b" data-a="go" data-v="plays">Play by play</button><button class="b" data-a="go" data-v="sub">Sub</button><button class="b go" data-a="resume">${tmo?'Back to game':'Start '+qn(q+1)}</button></div></div>`;
 }
-function pickGrid(S,list,on){return`<div class="pick">${list.map(id=>{const b=S&&S.box[id]||blank();return plCard(id,S||{box:{},q:1},{a:'pick',sel:on,small:true,dis:!on&&b.pf>=5,note:S?`${b.pts} pts, ${b.pf>=5?'fouled out':b.pf+(b.pf===1?' foul':' fouls')}`:''})}).join('')}</div>`}
+function pickGrid(S,list,on){return`<div class="pick">${list.map(id=>{const b=S&&S.box[id]||blank();return plCard(id,S||{box:{},q:1},{a:'pick',sel:on,small:true,dis:!on&&!!done(b),note:S?`${b.pts} pts, ${done(b).toLowerCase()||fouls(b)}`:''})}).join('')}</div>`}
 function sub(){
   const S=st(),all=men().filter(p=>p.d).map(p=>p.id),n=ui.pick.filter(Boolean).length;
   return`<div class="sheet"><div class="hd"><h1>Sub</h1>${thm()}<div class="r">${n===5?'Five on the floor':n<5?`Pick ${5-n} more`:''}</div></div><div class="bd">
@@ -336,16 +348,17 @@ function plays(){
     if(e.t==='endq'){q++;if(!e.final)secs.push([]);return}
     if(e.t==='sub'||e.t==='tmo'){secs.at(-1).push(`<div class="brk">${esc(say(e))}</div>`);return}
     const o=isOpp(e.t),p=PTS[e.t]||0;o?t+=p:u+=p;
-    const w=(o?'':(e.p?nm(e.p):'Team')+' ')+NAMES[o?e.t.slice(1):e.t],txt=o?w[0].toUpperCase()+w.slice(1):w;
+    const w=(o?'':who(e)+' ')+what(e),txt=o?w[0].toUpperCase()+w.slice(1):w;
     const tag=(run.has(i)?`<span class="tag">${run.get(i)}-0 run</span>`:'')+(kill.has(i)?`<span class="tag">Kill ${kill.get(i)}</span>`:'');
     secs.at(-1).push(`<button class="play ${p?'sc':''}" data-a="edit" data-v="${i}" ${fix?'':'disabled'}><span class="us">${o?'':esc(txt)+tag}</span><span class="s">${p?u+'-'+t:''}</span><span class="them">${o?tag+esc(txt):''}</span></button>`);
   });
   const body=secs.map((x,i)=>`<h3>${qn(i+1)}<span>${S.qs[i]?S.qs[i].join('-'):''} in the quarter</span></h3>${x.reverse().join('')||'<div class="brk">No plays yet</div>'}`).reverse().join('');
   return`<div class="sheet">${head('Play by play',S)}<div class="bd pbp">${body}</div><div class="ftb">${fix?'<button class="b" data-a="toss">Throw out this game</button><span class="last" style="line-height:54px">Tap any play to fix it</span>':'<span class="sp"></span>'}<button class="b go" data-a="back">Done</button></div></div>`;
 }
+const box=()=>`<div class="sheet">${head(`Box score, ${qn(st().q)}`,st())}<div class="bd">${boxHtml(st())}</div><div class="ftb"><span class="sp"></span><button class="b" data-a="go" data-v="plays">Play by play</button><button class="b go" data-a="back">Done</button></div></div>`;
 function edit(){
   const e=D.game.ev[ui.edit],o=isOpp(e.t);
-  return`<div class="sheet"><div class="hd"><h1>${esc(say(e))}</h1></div><div class="bd">${o||!e.p?'':`<p class="lead">Give it to someone else</p><div class="pick">${men().filter(p=>p.d).map(p=>plCard(p.id,{box:{},q:1},{a:'give',sel:p.id===e.p,small:true,note:''})).join('')}</div>`}</div>
+  return`<div class="sheet"><div class="hd"><h1>${esc(say(e))}</h1></div><div class="bd">${o||!(e.p||e.k)?'':`<p class="lead">Give it to someone else</p><div class="pick">${men().filter(p=>p.d).map(p=>plCard(p.id,{box:{},q:1},{a:'give',sel:p.id===e.p,small:true,note:''})).join('')}</div>`}</div>
   <div class="ftb"><button class="b" data-a="go" data-v="plays">Cancel</button><span class="sp"></span><button class="b" style="background:var(--badF);color:#fff" data-a="del">Delete this play</button></div></div>`;
 }
 const LIM=[['to','Our turnovers, limit'],['oor','Their offensive rebounds, limit'],['ofta','Their free throws, limit'],['o3','Their made threes, limit'],['ft','Our free throw percentage, target']];
@@ -356,11 +369,12 @@ function settings(){
   <div><h3>Roster</h3>${D.roster.map((p,i)=>`<div class="rs"><input data-r="${i}" data-f="n" value="${esc(p.n)}" inputmode="numeric" maxlength="2" aria-label="Number"><input data-r="${i}" data-f="name" value="${esc(p.name)}" maxlength="14" aria-label="Name"><button class="b ${p.d?'on':''}" data-a="dress" data-v="${i}">${p.d?'Dressed':'Out'}</button><button class="b" data-a="rm" data-v="${i}" aria-label="Remove ${esc(p.name)}">✕</button></div>`).join('')}<button class="b" style="background:var(--paper)" data-a="addp">Add player</button></div></div>
   <div class="ftb"><span class="sp"></span><button class="b go" data-a="home">Done</button></div></div>`;
 }
-const V={live,home,sub,plays,edit,settings,summary};
+const V={live,home,sub,plays,box,edit,settings,summary};
 function draw(){const y=app.querySelector('.bd')?.scrollTop||0,was=ui.drawn;app.innerHTML=V[ui.view]();const b=app.querySelector('.bd');if(b&&was===ui.view)b.scrollTop=y;ui.drawn=ui.view}
 function csv(){
-  const g=G(),S=replay(g.ev,g.set),q=x=>`"${String(x).replace(/"/g,'""')}"`,H=['No','Player','PTS','FGM','FGA','3PM','3PA','FTM','FTA','OR','DR','AST','STL','BLK','TO','PF'],K=['pts','fgm','fga','tpm','tpa','ftm','fta','or','dr','ast','stl','blk','to','pf'];
+  const g=G(),S=replay(g.ev,g.set),q=x=>`"${String(x).replace(/"/g,'""')}"`,H=['No','Player','PTS','FGM','FGA','3PM','3PA','FTM','FTA','OR','DR','AST','STL','BLK','TO','PF','TECH','FLAG'],K=['pts','fgm','fga','tpm','tpa','ftm','fta','or','dr','ast','stl','blk','to','pf','tech','flag'];
   const r=[H];men().filter(p=>S.played.has(p.id)||S.box[p.id]).forEach(p=>{const b=S.box[p.id]||blank();r.push([p.n,p.name,...K.map(k=>b[k])])});
+  if(S.none.or+S.none.dr+S.none.pf)r.push(['','Team, bench',...K.map(k=>S.none[k])]);
   r.push(['','ECA',...K.map(k=>S.team[k])],['',g.opp,...K.map(k=>['ast','stl','blk'].includes(k)?'':S.opp[k])],[],['Kills',S.kills],[],['Quarter','Play','ECA','Opponent']);
   let u=0,t=0,n=1;g.ev.forEach(e=>{const p=PTS[e.t]||0;isOpp(e.t)?t+=p:u+=p;r.push([qn(n),say(e),u,t]);if(e.t==='endq')n++});
   const name=`ECA_vs_${g.opp.replace(/[^A-Za-z0-9]+/g,'_')}_${g.date}.csv`,f=new File([r.map(x=>x.map(q).join(',')).join('\n')],name,{type:'text/csv'});
