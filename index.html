@@ -119,6 +119,9 @@ sup{font-size:17px;font-weight:800;color:var(--bad);margin-right:3px;line-height
 .pair{display:flex;gap:14px;flex-wrap:wrap}.usk>.q{grid-column:span 1;font-size:22px}.usk:has(.q){grid-template-columns:repeat(12,1fr);grid-template-rows:1.35fr 1.35fr 1.35fr 1fr 1fr}.usk:has(.q)>*{grid-column:span 6}.usk:has(.q)>.q{grid-column:span 3}.usk:has(.q)>.q:nth-last-child(-n+3){grid-column:span 4}
 .sum .big b{font-size:80px}.sum .row{font-size:24px;padding:6px 0}.sum .row b{font-size:28px}.sum .row.bad{padding:7px 12px}.sum .nx{margin-top:18px;margin-bottom:5px}.sum .flag{padding:9px 14px}.sum .flag b{font-size:25px}.sum .flag span{font-size:19px}
 .qs .gap{border-left:2px solid var(--line)}.half .qs th,.half .qs td{padding:6px 11px}
+.top{grid-template-columns:minmax(0,1.25fr) auto minmax(0,1.05fr) auto}.top>.xbtn{padding:0;align-self:center;margin:0 14px 0 0;color:var(--ink);background:var(--floor)}.xbtn{width:56px;height:56px;flex:none;display:grid;place-items:center}.dark .top>.xbtn{background:#2b2635}.hd .xbtn{background:#ffffff26;color:#fff}
+.game .nm small{color:var(--mute);font-size:20px;margin-left:12px}
+.exit{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:900px;margin:5vh auto 0}.exit button{min-height:220px;padding:24px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;font-size:22px}.exit b{font-size:38px;font-weight:800;line-height:1}.exit .save{background:var(--eca);color:#fff}.exit .trash{background:var(--badF);color:#fff}
 </style></head><body><div id="app"></div><div class="turn">Turn the iPad sideways</div>
 <script>
 // The play log is the only source of truth. Every number is recomputed from it, so undo and edits are always safe.
@@ -261,7 +264,7 @@ function live(){
      <div><span class="qtr">${qn(S.q)}</span></div>
      <div class="side"><em class="${S.tf[1]>=5?'bonus':''}">ECA fouls ${S.tf[0]}${S.tf[0]>=5?', they shoot 2':''}</em><br><em>Their fouls ${S.tf[1]}${S.tf[1]>=5?', we shoot 2':''}</em></div></div>
    <div class="kill"><div class="n">${S.kills}</div><div><div class="lab">${S.kills===1?'Kill':'Kills'}</div><div class="pips ${hit?'hit':''}" aria-label="${S.stops} of 3 stops">${[1,2,3].map(i=>`<i class="${S.stops>=i?'on':''}"></i>`).join('')}</div></div></div>
-   <div class="runs">${runsHtml(S)}</div></div>
+   <div class="runs">${runsHtml(S)}</div>${xb()}</div>
   <div class="work ${a&&a.who?'asking':''}"><div class="five">${S.five.map(id=>plCard(id,S,{sel:!a&&ui.sel===id,dis:a&&(!a.who||a.not===id)})).join('')}</div>
    <div class="pad us">${mid}</div>
    <div class="pad them"><h2>${opp}</h2><div class="keys themk">
@@ -327,17 +330,18 @@ function boxHtml(S){
   <table class="qs"><thead><tr><th></th>${S.qs.map((_,i)=>`<th>${qn(i+1)}</th>`).join('')}<th>Total</th><th class="gap">Off turnovers</th><th>2nd chance</th></tr></thead><tbody>${[0,1].map(i=>`<tr><td>${i?esc(G().opp):'ECA'}</td>${S.qs.map(q=>`<td>${q[i]}</td>`).join('')}<td class="p">${i?S.them:S.us}</td><td class="gap p">${S.pot[i]}</td><td class="p">${S.sc[i]}</td></tr>`).join('')}</tbody></table>`;
 }
 const thm=()=>`<button class="b thm" data-a="theme">${D.dark?'Light mode':'Dark mode'}</button>`;
-const head=(t,S)=>`<div class="hd"><h1>${t}</h1>${thm()}<div class="r"><b>${S.us}-${S.them}</b><br>vs ${esc(G().opp)}</div></div>`;
+const xb=()=>`<button class="xbtn" data-a="exit" aria-label="Exit game"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>`;
+const head=(t,S)=>`<div class="hd"><h1>${t}</h1>${thm()}<div class="r"><b>${S.us}-${S.them}</b><br>vs ${esc(G().opp)}</div>${ui.view==='summary'&&ui.past==null?xb():''}</div>`;
 // Summaries are read from the log up to just before the break marker, so the stretch is still intact.
 function summary(){
-  const ev=G().ev,last=ev.at(-1),before=ev.slice(0,-1),S=replay(before,G().set),q=S.q,g=S.seg;
-  const tmo=last.t==='tmo',half=last.t==='endq'&&q===2,fin=!!last.final;
-  const fl=flags(S,G().set,q,nm);
+  const ev=G().ev,last=ev.at(-1),part=ui.past!=null&&!last.final,before=part?ev:ev.slice(0,-1),S=replay(before,G().set),q=S.q,g=S.seg;
+  const tmo=last.t==='tmo',half=!part&&last.t==='endq'&&q===2,fin=!!last.final||part;
+  const fl=flags(S,G().set,part&&last.t==='endq'?q-1:q,nm);
   const stopsLine=`<div class="row us"><b>${g.kills}</b><span>${g.kills===1?'kill':'kills'} this stretch</span><span class="e">${S.kills} in the game</span></div>`;
-  if(half||fin)return`<div class="sheet">${head(half?'Halftime':ui.past!=null?'Final, '+day(G().date):'Final',S)}<div class="bd"><div class="half"><div>
-     <h3>${half?'Think about':'Limits we missed'}</h3>${flagRows(fl)}
+  if(half||fin)return`<div class="sheet">${head(half?'Halftime':part?`Stopped in ${qn(q)}, ${day(G().date)}`:ui.past!=null?'Final, '+day(G().date):'Final',S)}<div class="bd"><div class="half"><div>
+     <h3>${half||part?'Think about':'Limits we missed'}</h3>${flagRows(fl)}
      ${half?`<h3>Foul trouble</h3>${trouble(S,2)}`:''}<h3>Last runs</h3>${runRows(S)}<h3>Defense</h3><div class="row us"><b>${S.kills}</b><span>${S.kills===1?'kill':'kills'}</span></div></div><div>${boxHtml(S)}</div></div></div>
-     <div class="ftb">${ui.past!=null?`<button class="b" data-a="games">Past games</button><button class="b" data-a="delpast">Delete game</button>`:`<button class="b" data-a="undo">Go back to ${qn(q)}</button>`}<span class="sp"></span><button class="b" data-a="go" data-v="plays">Play by play</button>${fin?`<button class="b" data-a="csv">Export</button>${ui.past!=null?'':'<button class="b go" data-a="finish">Save game</button>'}`:'<button class="b go" data-a="resume">Start Q3</button>'}</div></div>`;
+     <div class="ftb">${ui.past!=null?`<button class="b" data-a="games">Past games</button><button class="b" data-a="delpast">Delete game</button>`:`<button class="b" data-a="undo">Go back to ${qn(q)}</button>`}<span class="sp"></span><button class="b" data-a="go" data-v="plays">Play by play</button>${fin?`<button class="b" data-a="csv">Export</button>${part?`<button class="b go" data-a="reopen" ${D.game?'disabled':''}>${D.game?'Finish the current game to resume':'Resume game'}</button>`:''}${ui.past!=null?'':'<button class="b go" data-a="finish">Save game</button>'}`:'<button class="b go" data-a="resume">Start Q3</button>'}</div></div>`;
   return`<div class="sheet">${head(tmo?`Timeout, ${qn(q)}`:`End of ${qn(q)}`,S)}<div class="bd sum">
    <div><h3>Since the last break</h3><div class="big"><b class="u">${g.us}</b><span>ECA</span><b>${g.them}</b><span>${esc(G().opp)}</span></div><div style="height:16px"></div>${stopsLine}
      <div class="row us"><b>${g.team.to}</b><span>${g.team.to===1?'turnover':'turnovers'}</span><span class="e">They have ${g.opp.to}</span></div>
@@ -372,14 +376,21 @@ function plays(){
     secs.at(-1).push(`<button class="play ${p?'sc':''}" data-a="edit" data-v="${i}" ${fix?'':'disabled'}><span class="us">${o?'':esc(txt)+tag}</span><span class="s">${p?u+'-'+t:''}</span><span class="them">${o?tag+esc(txt):''}</span></button>`);
   });
   const body=secs.map((x,i)=>`<h3>${qn(i+1)}<span>${S.qs[i]?S.qs[i].join('-'):''} in the quarter</span></h3>${x.reverse().join('')||'<div class="brk">No plays yet</div>'}`).reverse().join('');
-  return`<div class="sheet">${head('Play by play',S)}<div class="bd pbp">${body}</div><div class="ftb">${fix?'<button class="b" data-a="toss">Throw out this game</button><span class="last" style="line-height:54px">Tap any play to fix it or add one next to it</span>':'<span class="sp"></span>'}<button class="b go" data-a="back">Done</button></div></div>`;
+  return`<div class="sheet">${head('Play by play',S)}<div class="bd pbp">${body}</div><div class="ftb">${fix?'<span class="last" style="line-height:54px">Tap any play to fix it or add one next to it</span>':'<span class="sp"></span>'}<button class="b go" data-a="back">Done</button></div></div>`;
 }
 const box=()=>`<div class="sheet">${head(`Box score, ${qn(st().q)}`,st())}<div class="bd">${boxHtml(st())}</div><div class="ftb"><button class="b" data-a="games">Past games</button><span class="sp"></span><button class="b" data-a="go" data-v="plays">Play by play</button><button class="b go" data-a="back">Done</button></div></div>`;
 const day=d=>{const[y,m,x]=d.split('-');return new Date(y,m-1,x).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
 function games(){
-  const a=D.past.map((g,i)=>{const s=replay(g.ev,g.set),w=s.us>s.them;return{w,h:`<button class="game" data-a="past" data-v="${i}"><span class="wl ${w?'w':''}">${w?'W':s.us<s.them?'L':'T'}</span><b>${s.us}-${s.them}</b><span class="nm">${esc(g.opp)}</span><span class="d">${day(g.date)}</span></button>`}});
-  const w=a.filter(x=>x.w).length;
-  return`<div class="sheet"><div class="hd"><h1>Past games</h1>${thm()}<div class="r">${a.length?`${w}-${a.length-w} in saved games`:''}</div></div><div class="bd">${a.map(x=>x.h).join('')||'<p class="none">No saved games yet. Tap Save game on the final screen and it shows up here with its full box score.</p>'}</div><div class="ftb"><span class="sp"></span><button class="b go" data-a="closegames">${D.game?'Back to this game':'Done'}</button></div></div>`;
+  const a=D.past.map((g,i)=>{const s=replay(g.ev,g.set),f=!!g.ev.at(-1).final,w=f&&s.us>s.them;return{w,f,h:`<button class="game" data-a="past" data-v="${i}"><span class="wl ${w?'w':''}">${!f?qn(s.q):w?'W':s.us<s.them?'L':'T'}</span><b>${s.us}-${s.them}</b><span class="nm">${esc(g.opp)}${f?'':'<small>Not finished</small>'}</span><span class="d">${day(g.date)}</span></button>`}});
+  const w=a.filter(x=>x.w).length,l=a.filter(x=>x.f&&!x.w).length;
+  return`<div class="sheet"><div class="hd"><h1>Past games</h1>${thm()}<div class="r">${w+l?`${w}-${l} in finished games`:''}</div></div><div class="bd">${a.map(x=>x.h).join('')||'<p class="none">No saved games yet. Tap Save game on the final screen and it shows up here with its full box score.</p>'}</div><div class="ftb"><span class="sp"></span><button class="b go" data-a="closegames">${D.game?'Back to this game':'Done'}</button></div></div>`;
+}
+function exit(){
+  const S=st(),fin=!!D.game.ev.at(-1).final;
+  return`<div class="sheet"><div class="hd"><h1>Exit this game?</h1><div class="r" style="margin-left:auto"><b>${S.us}-${S.them}</b><br>vs ${esc(D.game.opp)}, ${fin?'final':qn(S.q)}</div></div><div class="bd"><div class="exit">
+  <button data-a="finish" class="save"><b>Exit and save</b><span>${fin?'Goes to Past games.':'Goes to Past games. You can resume it later.'}</span></button>
+  <button data-a="trash" class="trash"><b>${ui.sure?'Tap again to delete':'Exit and delete'}</b><span>Every play in this game is erased. This cannot be undone.</span></button>
+  </div></div><div class="ftb"><span class="sp"></span><button class="b go" data-a="stay">Keep playing</button></div></div>`;
 }
 function edit(){
   const e=D.game.ev[ui.edit],o=isOpp(e.t),f=e.t==='pf'||e.t==='opf';
@@ -405,7 +416,7 @@ function settings(){
   <div><h3>Roster</h3>${D.roster.map((p,i)=>`<div class="rs"><input data-r="${i}" data-f="n" value="${esc(p.n)}" inputmode="numeric" maxlength="2" aria-label="Number"><input data-r="${i}" data-f="name" value="${esc(p.name)}" maxlength="14" aria-label="Name"><button class="b ${p.d?'on':''}" data-a="dress" data-v="${i}">${p.d?'Dressed':'Out'}</button><button class="b" data-a="rm" data-v="${i}" aria-label="Remove ${esc(p.name)}">✕</button></div>`).join('')}<button class="b" style="background:var(--paper)" data-a="newp">Add player</button></div></div>
   <div class="ftb"><span class="sp"></span><button class="b go" data-a="home">Done</button></div></div>`;
 }
-const V={live,home,sub,plays,box,games,add,edit,settings,summary};
+const V={live,home,sub,plays,box,games,add,exit,edit,settings,summary};
 function draw(){const y=app.querySelector('.bd')?.scrollTop||0,was=ui.drawn;app.innerHTML=V[ui.view]();const b=app.querySelector('.bd');if(b&&was===ui.view)b.scrollTop=y;ui.drawn=ui.view}
 function csv(){
   const g=G(),S=replay(g.ev,g.set),q=x=>`"${String(x).replace(/"/g,'""')}"`,H=['No','Player','PTS','FGM','FGA','3PM','3PA','FTM','FTA','OR','DR','AST','STL','BLK','TO','PF','TECH','FLAG','+/-'],K=['pts','fgm','fga','tpm','tpa','ftm','fta','or','dr','ast','stl','blk','to','pf','tech','flag'];
@@ -430,12 +441,15 @@ const A={
   endq:()=>{const S=st();log([{t:'endq',...(S.q>=4&&S.us!==S.them?{final:true}:{})}]);ui.sel=ui.ask=null;ui.view='summary'},
   theme:()=>{D.dark=!D.dark;save();paint()},
   resume:()=>{ui.view='live'},
-  finish:()=>{D.past.unshift(D.game);D.game=null;save();ui.view='home';ui.pick=[];ui.opp=''},
+  finish:()=>{D.past.unshift(D.game);D.game=null;save();A.leave()},
+  exit:()=>{ui.stay=ui.view;ui.view='exit'},stay:()=>{ui.view=ui.stay},
+  trash:()=>{if(ui.sure){ui.sure=false;D.game=null;save();A.leave()}else ui.sure=true},
+  leave:()=>{ui.sel=ui.ask=null;ui.past=null;ui.pick=[];ui.opp='';ui.view='home'},
+  reopen:()=>{if(D.game)return;D.game=D.past.splice(ui.past,1)[0];ui.past=null;ui.sel=ui.ask=null;save();ui.killed=st().kills;ui.view='live';awake()},
   games:()=>{if(ui.past==null&&ui.view!=='games')ui.ret=D.game?ui.from:'home';ui.past=null;ui.view='games'},
   closegames:()=>{ui.past=null;ui.view=D.game?ui.ret||'live':'home';ui.from=ui.view},
   home:()=>{ui.past=null;ui.view='home'},past:v=>{ui.past=+v;ui.view='summary'},
   delpast:()=>{if(ui.sure){D.past.splice(ui.past,1);save();ui.sure=false;A.games()}else{ui.sure=true;setTimeout(()=>{const b=app.querySelector('[data-a=delpast]');if(b)b.textContent='Tap again to delete'})}},
-  toss:()=>{if(ui.sure){D.game=null;save();ui.sure=false;ui.pick=[];ui.opp='';ui.view='home'}else{ui.sure=true;setTimeout(()=>{const b=app.querySelector('[data-a=toss]');if(b)b.textContent='Tap again to throw it out'})}},
   csv,opp:v=>{ui.opp=v},same:()=>{ui.pick=D.lastFive.filter(id=>D.roster.some(p=>p.id===id&&p.d))},
   start:v=>{const i=ui.pick.indexOf(v);i>=0?ui.pick.splice(i,1):ui.pick.push(v)},
   tip:()=>{const o=ui.opp.trim();if(!D.opps.includes(o))D.opps.push(o);const d=new Date();
@@ -452,7 +466,7 @@ const A={
   ftb:()=>{D.set.ftBreaks=!D.set.ftBreaks;save()},
   dress:v=>{D.roster[v].d=!D.roster[v].d;ui.pick=[];save()},rm:v=>{D.roster.splice(v,1);ui.pick=[];save()},newp:()=>{D.roster.push({id:'p'+Date.now(),n:'',name:'New player',d:true});save()}
 };
-app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if(!['delpast','toss'].includes(b.dataset.a))ui.sure=false;A[b.dataset.a](b.dataset.v);draw()});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if(!['delpast','trash'].includes(b.dataset.a))ui.sure=false;A[b.dataset.a](b.dataset.v);draw()});
 app.addEventListener('input',e=>{const t=e.target;if(t.id==='newopp'){ui.opp=t.value;app.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));document.getElementById('tip').disabled=!(ui.pick.length===5&&ui.opp.trim())}
   if(t.dataset.r!=null){D.roster[t.dataset.r][t.dataset.f]=t.value;save()}});
 function paint(){document.documentElement.classList.toggle('dark',!!D.dark);document.querySelector('meta[name=theme-color]').content=D.dark?'#000000':'#4B2E83'}
